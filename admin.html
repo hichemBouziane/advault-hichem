@@ -1507,6 +1507,126 @@
         </div>
     </div>
 
+    <!-- ===== نافذة إرسال تقرير الواتساب المخصص (الشهري والمفصل) ===== -->
+    <div id="whatsapp-report-modal"
+        class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50 transition-opacity">
+        <div class="bg-white rounded-[2rem] shadow-2xl max-w-lg w-full overflow-hidden text-right border border-gray-100 flex flex-col max-h-[92vh]">
+            <!-- الهيدر -->
+            <div class="p-5 text-white flex justify-between items-center bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl">📲</span>
+                    <div>
+                        <h3 class="font-bold text-base leading-tight">إرسال تقرير واتساب مالي مفصل</h3>
+                        <p class="text-xs text-emerald-100 mt-0.5">العميل: <span id="wa-modal-client-name" class="font-black text-amber-200">-</span></p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeWhatsAppReportModal()" class="text-white/80 hover:text-white text-2xl font-bold cursor-pointer leading-none">&times;</button>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto flex-1">
+                <input type="hidden" id="wa-modal-client-id">
+                
+                <!-- معلومات الزبون والهاتف -->
+                <div class="bg-slate-50 border border-slate-200/70 rounded-2xl p-3.5 flex justify-between items-center flex-wrap gap-2 text-xs">
+                    <div>
+                        <span class="text-gray-500 font-bold">رقم الهاتف:</span>
+                        <span id="wa-modal-client-phone" class="font-extrabold text-gray-800 dir-ltr mr-1">-</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <span class="text-gray-500 font-bold">حالة الحساب:</span>
+                        <span id="wa-modal-client-status-badge" class="font-bold">-</span>
+                    </div>
+                </div>
+
+                <!-- اختيار نوع وفترة التقرير -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-gray-700">تحديد فترة التقرير / الشهر:</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
+                        <button type="button" onclick="selectWhatsAppReportPeriod('current_month')" id="btn-period-current_month"
+                            class="wa-period-btn px-2.5 py-2 rounded-xl border font-bold text-center transition cursor-pointer text-[11px] bg-emerald-50 border-emerald-500 text-emerald-800">
+                            📅 هذا الشهر (<span id="lbl-current-month-name">نوفمبر</span>)
+                        </button>
+                        <button type="button" onclick="selectWhatsAppReportPeriod('last_month')" id="btn-period-last_month"
+                            class="wa-period-btn px-2.5 py-2 rounded-xl border font-bold text-center transition cursor-pointer text-[11px] bg-white border-gray-200 text-gray-700 hover:bg-gray-50">
+                            ⏮️ الشهر الماضي
+                        </button>
+                        <button type="button" onclick="selectWhatsAppReportPeriod('specific_month')" id="btn-period-specific_month"
+                            class="wa-period-btn px-2.5 py-2 rounded-xl border font-bold text-center transition cursor-pointer text-[11px] bg-white border-gray-200 text-gray-700 hover:bg-gray-50">
+                            🗓️ شهر محدد...
+                        </button>
+                        <button type="button" onclick="selectWhatsAppReportPeriod('custom_range')" id="btn-period-custom_range"
+                            class="wa-period-btn px-2.5 py-2 rounded-xl border font-bold text-center transition cursor-pointer text-[11px] bg-white border-gray-200 text-gray-700 hover:bg-gray-50">
+                            ⏱️ فترة مخصصة
+                        </button>
+                        <button type="button" onclick="selectWhatsAppReportPeriod('all_time')" id="btn-period-all_time"
+                            class="wa-period-btn col-span-2 sm:col-span-2 px-2.5 py-2 rounded-xl border font-bold text-center transition cursor-pointer text-[11px] bg-white border-gray-200 text-gray-700 hover:bg-gray-50">
+                            📊 تقرير شامل (كل الأوقات التراكمي)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- محدد الشهر المخصص -->
+                <div id="wa-specific-month-container" class="hidden bg-emerald-50/60 p-3 rounded-2xl border border-emerald-100">
+                    <label class="block text-[11px] font-bold text-emerald-900 mb-1">اختر الشهر والسنة المطلوبة:</label>
+                    <input type="month" id="wa-report-month-input" onchange="generateWhatsAppReportContent()"
+                        class="w-full bg-white border border-emerald-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <!-- محدد الفترة المخصصة (من تاريخ إلى تاريخ) -->
+                <div id="wa-custom-range-container" class="hidden bg-emerald-50/60 p-3 rounded-2xl border border-emerald-100 space-y-2">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[11px] font-bold text-emerald-900 mb-1">من تاريخ:</label>
+                            <input type="date" id="wa-report-date-from" onchange="generateWhatsAppReportContent()"
+                                class="w-full bg-white border border-emerald-200 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-emerald-900 mb-1">إلى تاريخ:</label>
+                            <input type="date" id="wa-report-date-to" onchange="generateWhatsAppReportContent()"
+                                class="w-full bg-white border border-emerald-200 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- شريط معلومات الدفعات المفلترة -->
+                <div class="bg-gray-50 border border-gray-200/80 rounded-2xl p-3 flex justify-between items-center text-xs">
+                    <div>
+                        <span class="text-gray-500 font-semibold">عدد الدفعات في هذه الفترة:</span>
+                        <span id="wa-modal-payments-count" class="font-black text-gray-800 mr-1">0</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 font-semibold">مجموع المدفوع:</span>
+                        <span id="wa-modal-payments-sum" class="font-black text-emerald-700 mr-1">0 دج</span>
+                    </div>
+                </div>
+
+                <!-- نص الرسالة ومعاينتها الحية قبل الإرسال -->
+                <div class="space-y-1">
+                    <div class="flex justify-between items-center">
+                        <label class="block text-xs font-bold text-gray-700">معاينة الرسالة (يمكنك التعديل عليها قبل الإرسال):</label>
+                        <button type="button" onclick="copyWhatsAppReportText()" class="text-[11px] text-emerald-600 hover:text-emerald-800 font-bold flex items-center gap-1 cursor-pointer">
+                            <span>📋</span> نسخ النص
+                        </button>
+                    </div>
+                    <textarea id="wa-modal-message-preview" rows="9"
+                        class="w-full text-xs font-semibold p-3 border border-gray-200 rounded-2xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 leading-relaxed text-gray-800"></textarea>
+                </div>
+            </div>
+
+            <!-- أزرار الإجراءات في أسفل النافذة -->
+            <div class="p-4 border-t border-gray-100 bg-gray-50 flex gap-2">
+                <button type="button" onclick="executeSendWhatsAppReport()"
+                    class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 rounded-xl text-xs transition cursor-pointer shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-1.5">
+                    <span>🚀</span> فتح وإرسال عبر واتساب
+                </button>
+                <button type="button" onclick="closeWhatsAppReportModal()"
+                    class="bg-white hover:bg-gray-100 text-gray-650 border border-gray-200 font-bold py-3 px-5 rounded-xl text-xs transition cursor-pointer">
+                    إغلاق
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== شريط التنقل السفلي السريع للأدمن في الهاتف (Admin Mobile Bottom Bar) ===== -->
     <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-2xl z-40 flex justify-around items-center py-2 px-1">
         <button onclick="switchMainView('dashboard'); window.scrollTo({top: 0, behavior: 'smooth'});"

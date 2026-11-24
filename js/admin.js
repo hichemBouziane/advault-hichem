@@ -494,9 +494,13 @@ async function sendClientMobileAlert(clientId) {
 }
 
 // ==========================================
-// 📲 إرسال تقرير مالي مع الرابط السحري المباشر عبر واتساب
+// 📲 نظام تقارير الواتساب المتقدمة (الشهري، المفصل، والعام)
 // ==========================================
-async function sendClientWhatsAppReport(clientId) {
+window.currentWhatsAppClient = null;
+window.currentClientPayments = [];
+window.currentWhatsAppReportPeriod = 'current_month';
+
+async function openWhatsAppReportModal(clientId) {
     try {
         const client = (window.allClients || []).find(c => c.id === clientId);
         if (!client) {
@@ -524,32 +528,228 @@ async function sendClientWhatsAppReport(clientId) {
         let pathname = window.location.pathname;
         const lastSlash = pathname.lastIndexOf('/');
         const basePath = lastSlash !== -1 ? pathname.substring(0, lastSlash + 1) : '/';
-        const magicUrl = `${origin}${basePath}client.html?token=${token}`;
+        client.magicUrl = `${origin}${basePath}client.html?token=${token}`;
 
-        // تجهيز نصوص التقرير المالي
-        const clientName = client.name || 'عميلنا الكريم';
+        window.currentWhatsAppClient = client;
+
+        // تعيين تفاصيل العميل في النافذة
+        document.getElementById('wa-modal-client-id').value = client.id;
+        document.getElementById('wa-modal-client-name').innerText = client.name || 'عميلنا الكريم';
+        document.getElementById('wa-modal-client-phone').innerText = client.phone || 'بدون رقم';
+
+        // شارة الرصيد / الدين
+        const debtDzd = client.finalDebtDzd || 0;
+        const badgeEl = document.getElementById('wa-modal-client-status-badge');
+        if (debtDzd > 0) {
+            badgeEl.className = 'bg-red-50 text-red-700 px-2.5 py-0.5 rounded-xl font-bold border border-red-200 text-xs';
+            badgeEl.innerText = `🔴 دين مستحق: ${Math.abs(debtDzd).toLocaleString('fr-FR')} دج`;
+        } else if (debtDzd < 0) {
+            badgeEl.className = 'bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-xl font-bold border border-emerald-200 text-xs';
+            badgeEl.innerText = `🟢 رصيد لصالح الزبون: ${Math.abs(debtDzd).toLocaleString('fr-FR')} دج`;
+        } else {
+            badgeEl.className = 'bg-gray-100 text-gray-700 px-2.5 py-0.5 rounded-xl font-bold text-xs';
+            badgeEl.innerText = `✅ خالص (0 دج)`;
+        }
+
+        // ضبط أسماء الشهور والتاريخ الافتراضي
+        const now = new Date();
+        const curMonthName = now.toLocaleDateString('ar-DZ', { month: 'long' });
+        const curMonthLabel = document.getElementById('lbl-current-month-name');
+        if (curMonthLabel) curMonthLabel.innerText = curMonthName;
+
+        const yStr = now.getFullYear();
+        const mStr = String(now.getMonth() + 1).padStart(2, '0');
+        const monthInput = document.getElementById('wa-report-month-input');
+        if (monthInput) monthInput.value = `${yStr}-${mStr}`;
+
+        const fromInput = document.getElementById('wa-report-date-from');
+        const toInput = document.getElementById('wa-report-date-to');
+        if (fromInput) fromInput.value = `${yStr}-${mStr}-01`;
+        if (toInput) toInput.value = `${yStr}-${mStr}-${String(now.getDate()).padStart(2, '0')}`;
+
+        // إظهار النافذة وتعيين نص الانتظار
+        const previewEl = document.getElementById('wa-modal-message-preview');
+        if (previewEl) previewEl.value = '⏳ جاري جلب تفاصيل دفعات العميل وحساب التقرير...';
+        document.getElementById('whatsapp-report-modal').classList.remove('hidden');
+
+        // جلب سجل مدفوعات العميل من Supabase
+        const { data: payments, error: payErr } = await _supabase
+            .from('payments')
+            .select('*')
+            .eq('client_id', clientId);
+
+        window.currentClientPayments = payments || [];
+
+        // تفعيل الشهر الحالي تلقائياً
+        selectWhatsAppReportPeriod('current_month');
+
+    } catch (err) {
+        console.error("❌ خطأ في فتح نافذة تقرير الواتساب:", err);
+        showToast("حدث خطأ أثناء فتح نافذة تقرير الواتساب", "error");
+    }
+}
+
+function closeWhatsAppReportModal() {
+    const modal = document.getElementById('whatsapp-report-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function selectWhatsAppReportPeriod(period) {
+    window.currentWhatsAppReportPeriod = period;
+
+    // تحديث تنسيق الأزرار
+    document.querySelectorAll('.wa-period-btn').forEach(btn => {
+        btn.className = 'wa-period-btn px-2.5 py-2 rounded-xl border font-bold text-center transition cursor-pointer text-[11px] bg-white border-gray-200 text-gray-700 hover:bg-gray-50';
+    });
+    const activeBtn = document.getElementById(`btn-period-${period}`);
+    if (activeBtn) {
+        activeBtn.className = 'wa-period-btn px-2.5 py-2 rounded-xl border font-bold text-center transition cursor-pointer text-[11px] bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs';
+    }
+
+    // إظهار/إخفاء الحاويات المخصصة
+    const monthContainer = document.getElementById('wa-specific-month-container');
+    const rangeContainer = document.getElementById('wa-custom-range-container');
+    if (monthContainer) monthContainer.classList.toggle('hidden', period !== 'specific_month');
+    if (rangeContainer) rangeContainer.classList.toggle('hidden', period !== 'custom_range');
+
+    generateWhatsAppReportContent();
+}
+
+function generateWhatsAppReportContent() {
+    const client = window.currentWhatsAppClient;
+    if (!client) return;
+
+    const period = window.currentWhatsAppReportPeriod || 'current_month';
+    const now = new Date();
+    let startDate = '';
+    let endDate = '';
+    let periodTitle = '';
+
+    if (period === 'current_month') {
+        const y = now.getFullYear();
+        const m = now.getMonth(); // 0-11
+        const mStr = String(m + 1).padStart(2, '0');
+        startDate = `${y}-${mStr}-01`;
+        const lastDay = new Date(y, m + 1, 0).getDate();
+        endDate = `${y}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+        const mName = now.toLocaleDateString('ar-DZ', { month: 'long', year: 'numeric' });
+        periodTitle = `شهر ${mName}`;
+    } else if (period === 'last_month') {
+        let y = now.getFullYear();
+        let m = now.getMonth(); // previous month (0 = December of prev year)
+        if (m === 0) { m = 12; y--; }
+        const mStr = String(m).padStart(2, '0');
+        startDate = `${y}-${mStr}-01`;
+        const lastDay = new Date(y, m, 0).getDate();
+        endDate = `${y}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+        const dateObj = new Date(y, m - 1, 1);
+        const mName = dateObj.toLocaleDateString('ar-DZ', { month: 'long', year: 'numeric' });
+        periodTitle = `شهر ${mName}`;
+    } else if (period === 'specific_month') {
+        const val = document.getElementById('wa-report-month-input')?.value;
+        if (val && val.includes('-')) {
+            const [yStr, mStr] = val.split('-');
+            const y = parseInt(yStr, 10);
+            const m = parseInt(mStr, 10);
+            startDate = `${yStr}-${mStr}-01`;
+            const lastDay = new Date(y, m, 0).getDate();
+            endDate = `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+            const dateObj = new Date(y, m - 1, 1);
+            const mName = dateObj.toLocaleDateString('ar-DZ', { month: 'long', year: 'numeric' });
+            periodTitle = `شهر ${mName}`;
+        } else {
+            periodTitle = 'الشهر المحدد';
+        }
+    } else if (period === 'custom_range') {
+        startDate = document.getElementById('wa-report-date-from')?.value || '';
+        endDate = document.getElementById('wa-report-date-to')?.value || '';
+        if (startDate && endDate) {
+            periodTitle = `الفترة من ${startDate} إلى ${endDate}`;
+        } else {
+            periodTitle = 'الفترة المحددة';
+        }
+    } else if (period === 'all_time') {
+        periodTitle = 'كامل الفترة (كشف تراكمي)';
+    }
+
+    const allPayments = window.currentClientPayments || [];
+    let filtered = [];
+
+    if (period === 'all_time') {
+        filtered = allPayments.slice();
+    } else {
+        filtered = allPayments.filter(p => {
+            const pDate = p.date || (p.created_at ? p.created_at.substring(0, 10) : '');
+            if (!pDate) return false;
+            if (startDate && pDate < startDate) return false;
+            if (endDate && pDate > endDate) return false;
+            return true;
+        });
+    }
+
+    // تصفية الدفعات المسددة فعلياً (الموجبة)
+    const actualPayments = filtered.filter(p => {
+        const dzd = parseFloat(p.amount_dzd);
+        const euro = parseFloat(p.amount_euro);
+        return (dzd > 0) || (isNaN(dzd) && euro > 0);
+    });
+
+    // الترتيب زمني تصاعدي (من الأقدم للأحدث في نفس الفترة)
+    actualPayments.sort((a, b) => {
+        const da = a.date || a.created_at || '';
+        const db = b.date || b.created_at || '';
+        if (da !== db) return da.localeCompare(db);
+        return (a.id || '').localeCompare(b.id || '');
+    });
+
+    let lines = [];
+    let totalPeriodDzd = 0;
+
+    actualPayments.forEach(p => {
+        const pDate = p.date || (p.created_at ? p.created_at.substring(0, 10) : '');
+        let dateLabel = pDate;
+        if (pDate && pDate.includes('-')) {
+            const parts = pDate.split('-').map(Number);
+            const y = parts[0];
+            const m = parts[1];
+            const d = parts[2];
+            const dateObj = new Date(y, m - 1, d);
+            const mName = dateObj.toLocaleDateString('ar-DZ', { month: 'long' });
+            dateLabel = `${d} ${mName}`;
+        }
+        const amtDzd = Math.round(parseFloat(p.amount_dzd) || (parseFloat(p.amount_euro || 0) * (client.exchange_rate || 240)));
+        totalPeriodDzd += amtDzd;
+        lines.push(`• ${dateLabel} ${amtDzd}دج`);
+    });
+
+    // حساب حالة الحساب الحالية
+    const debtDzd = client.finalDebtDzd || 0;
+    const remainingEuro = client.remainingEuro || 0;
+    const dzdInt = Math.abs(Math.round(debtDzd));
+    const usdRemaining = Math.abs(remainingEuro).toFixed(2);
+
+    let statusText = '';
+    if (debtDzd > 0) {
+        statusText = `\u{1F534} *المبلغ المستحق الحالي (دين):* ${dzdInt}دج (${usdRemaining}$)`;
+    } else if (debtDzd < 0) {
+        statusText = `\u{1F7E2} *الرصيد المتبقي لصالحكم:* ${dzdInt}دج (${usdRemaining}$)`;
+    } else {
+        statusText = `\u2705 *حسابكم متوازن تماماً:* 0دج (0.00$)`;
+    }
+
+    let daysText = '';
+    if (remainingEuro < 0 && client.remainingDaysText && client.remainingDaysText !== '-') {
+        daysText = `\n\u23F3 *الأيام التقديرية المتبقية:* ${client.remainingDaysText}`;
+    }
+
+    const clientName = client.name || 'عميلنا الكريم';
+    const magicUrl = client.magicUrl || '';
+
+    let message = '';
+    if (period === 'all_time') {
         const adSpendUsd = (client.facebookSpendWithProfit || 0).toFixed(2);
         const totalPaidUsd = (client.totalPaidEuro || 0).toFixed(2);
-        const debtDzd = client.finalDebtDzd || 0;
-        const remainingEuro = client.remainingEuro || 0;
-        const dzdInt = Math.abs(Math.round(debtDzd));
-        const usdRemaining = Math.abs(remainingEuro).toFixed(2);
-
-        let statusText = '';
-        if (debtDzd > 0) {
-            statusText = `\u{1F534} *المبلغ المستحق (دين):* ${dzdInt}دج (${usdRemaining}$)`;
-        } else if (debtDzd < 0) {
-            statusText = `\u{1F7E2} *الرصيد المتبقي لصالحكم:* ${dzdInt}دج (${usdRemaining}$)`;
-        } else {
-            statusText = `\u2705 *حسابكم متوازن تماماً:* 0دج (0.00$)`;
-        }
-
-        let daysText = '';
-        if (remainingEuro < 0) {
-            daysText = `\n\u23F3 *الأيام التقديرية المتبقية:* ${client.remainingDaysText || '-'}`;
-        }
-
-        const message = 
+        message = 
 `مرحباً أخي ${clientName} \u{1F338}
 إليك التقرير المالي المحدث لحسابك الإعلاني على منصة AdVault:
 
@@ -557,27 +757,84 @@ async function sendClientWhatsAppReport(clientId) {
 \u{1F4B5} *إجمالي الدفعات المسجلة:* ${totalPaidUsd}$
 ${statusText}${daysText}
 
-\u{1F517} *رابط حسابك المباشر (للمتابعة بضغطة واحدة دون الحاجة لتسجيل الدخول):*
+\u{1F517} *رابط حسابك المباشر للمتابعة:*
 ${magicUrl}
 
 شكراً لتعاملكم معنا \u2728`;
+    } else {
+        let detailsBlock = '';
+        if (lines.length > 0) {
+            detailsBlock = 
+`\u{1F5D3}\uFE0F *تفاصيل الدفعات المسجلة:*
+${lines.join('\n')}
 
-        let rawPhone = client.phone || '';
-        let cleanPhone = rawPhone.replace(/[^0-9+]/g, '');
-        if (cleanPhone.startsWith('+')) cleanPhone = cleanPhone.substring(1);
-        if (cleanPhone.startsWith('00')) cleanPhone = cleanPhone.substring(2);
-        if (cleanPhone.startsWith('0')) cleanPhone = '213' + cleanPhone.substring(1);
+\u{1F4B5} *مجموع ما تم دفعه في ${periodTitle}:* ${totalPeriodDzd}دج`;
+        } else {
+            detailsBlock = `\u{1F5D3}\uFE0F *الدفعات المسجلة:* لم يتم تسجيل أي دفعات خلال ${periodTitle}.`;
+        }
 
-        const waUrl = cleanPhone 
-            ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
-            : `https://wa.me/?text=${encodeURIComponent(message)}`;
+        message = 
+`مرحباً أخي ${clientName} \u{1F338}
+إليك كشف تفاصيل الدفعات لحسابك خلال ${periodTitle}:
 
-        window.open(waUrl, '_blank');
-        showToast("تم فتح واتساب وتجهيز التقرير والرابط السحري بنجاح 🚀", "success");
-    } catch (err) {
-        console.error("❌ خطأ في إرسال تقرير الواتساب:", err);
-        showToast("حدث خطأ أثناء إنشاء تقرير الواتساب", "error");
+${detailsBlock}
+${statusText}${daysText}
+
+\u{1F517} *رابط حسابك المباشر للمتابعة (دون الحاجة لتسجيل الدخول):*
+${magicUrl}
+
+شكراً لتعاملكم معنا \u2728`;
     }
+
+    const textarea = document.getElementById('wa-modal-message-preview');
+    if (textarea) textarea.value = message;
+
+    const countEl = document.getElementById('wa-modal-payments-count');
+    if (countEl) countEl.innerText = actualPayments.length;
+
+    const sumEl = document.getElementById('wa-modal-payments-sum');
+    if (sumEl) sumEl.innerText = `${totalPeriodDzd.toLocaleString('fr-FR')} دج`;
+}
+
+function copyWhatsAppReportText() {
+    const textarea = document.getElementById('wa-modal-message-preview');
+    if (!textarea || !textarea.value) return;
+    navigator.clipboard.writeText(textarea.value).then(() => {
+        showToast("تم نسخ نص التقرير بنجاح 📋");
+    }).catch(() => {
+        textarea.select();
+        document.execCommand('copy');
+        showToast("تم نسخ نص التقرير 📋");
+    });
+}
+
+function executeSendWhatsAppReport() {
+    const client = window.currentWhatsAppClient;
+    if (!client) {
+        showToast("يرجى اختيار الزبون أولاً", "error");
+        return;
+    }
+    const message = document.getElementById('wa-modal-message-preview')?.value.trim();
+    if (!message) {
+        showToast("الرسالة فارغة!", "error");
+        return;
+    }
+    let rawPhone = client.phone || '';
+    let cleanPhone = rawPhone.replace(/[^0-9+]/g, '');
+    if (cleanPhone.startsWith('+')) cleanPhone = cleanPhone.substring(1);
+    if (cleanPhone.startsWith('00')) cleanPhone = cleanPhone.substring(2);
+    if (cleanPhone.startsWith('0')) cleanPhone = '213' + cleanPhone.substring(1);
+
+    const waUrl = cleanPhone 
+        ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+        : `https://wa.me/?text=${encodeURIComponent(message)}`;
+
+    window.open(waUrl, '_blank');
+    showToast("تم فتح واتساب بالتقرير المخصص بنجاح 🚀");
+}
+
+async function sendClientWhatsAppReport(clientId) {
+    await openWhatsAppReportModal(clientId);
 }
 
 // ==========================================
