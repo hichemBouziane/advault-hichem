@@ -182,14 +182,33 @@ async function fetchMetaCampaignsSpend() {
         const rawText = await response.text();
         const lines = rawText.split('\n');
         const campaigns = [];
-        for (let i = 1; i < lines.length; i++) {
+
+        // البحث الديناميكي عن صف العناوين لتحديد أماكن الأعمدة تلقائياً
+        let startIndex = 1;
+        let idIdx = 3;
+        let nameIdx = 4;
+        let spendIdx = 2;
+
+        for (let i = 0; i < Math.min(lines.length, 10); i++) {
+            const cols = lines[i].split(',').map(c => c.replace(/["']/g, '').trim().toLowerCase());
+            if (cols.includes('campaign_name') && cols.includes('spend')) {
+                idIdx = cols.indexOf('campaign_id');
+                nameIdx = cols.indexOf('campaign_name');
+                spendIdx = cols.indexOf('spend');
+                startIndex = i + 1;
+                break;
+            }
+        }
+
+        for (let i = startIndex; i < lines.length; i++) {
             const currentLine = lines[i].trim();
             if (!currentLine) continue;
             const columns = currentLine.split(',');
-            const campaignId = columns[0]?.replace(/["']/g, '').trim();
-            const campaignName = columns[1]?.replace(/["']/g, '').trim();
-            const spendValue = parseFloat(columns[2]?.replace(/["']/g, '').trim()) || 0;
-            if (campaignId && campaignName) {
+            const campaignId = idIdx !== -1 ? columns[idIdx]?.replace(/["']/g, '').trim() : '';
+            const campaignName = nameIdx !== -1 ? columns[nameIdx]?.replace(/["']/g, '').trim() : '';
+            const spendValue = spendIdx !== -1 ? (parseFloat(columns[spendIdx]?.replace(/["']/g, '').trim()) || 0) : 0;
+
+            if (campaignId && campaignName && campaignId !== 'campaign_id') {
                 campaigns.push({
                     id: campaignId,
                     name: campaignName,
