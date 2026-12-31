@@ -1,0 +1,77 @@
+name: Build VeraLux Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - "VeraLux/**"
+      - ".github/workflows/build-veralux-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build-veralux-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: ☕ Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: 📦 Prepare VeraLux Web Assets & Capacitor
+        run: |
+          mkdir -p build_veralux/www
+          cp VeraLux/index.html VeraLux/login.html VeraLux/manifest.json build_veralux/www/
+          cp -r VeraLux/css VeraLux/js VeraLux/icons build_veralux/www/
+          cp VeraLux/capacitor.config.json build_veralux/
+          cd build_veralux
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap add android
+
+      - name: 🎨 Apply VeraLux App Icon
+        run: |
+          cd build_veralux
+          if [ -f "www/icons/icon-512.png" ]; then
+            cp www/icons/icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
+            cp www/icons/icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png || true
+            cp www/icons/icon-192.png android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png || true
+            cp www/icons/icon-192.png android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png || true
+          fi
+
+      - name: 🔨 Build VeraLux.apk
+        run: |
+          cd build_veralux
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../../VeraLux.apk
+
+      - name: 📤 Upload VeraLux-Android-APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VeraLux-Android-APK
+          path: VeraLux.apk
+          retention-days: 90
+
+      - name: 🚀 Publish VeraLux.apk Release (Ready for Google Drive)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: veralux-mobile
+          name: "VeraLux Mobile App 📱"
+          body: "تطبيق أندرويد مستقل لنظام VeraLux (يتصل مباشرة بقاعدة البيانات ويعمل بالتوازي مع الموقع)"
+          files: VeraLux.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

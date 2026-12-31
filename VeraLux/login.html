@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>VeraLux | تسجيل الدخول الآمن</title>
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#d4af37" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+        :root {
+            --bg: #070b14;
+            --card: #0f172a;
+            --border: rgba(212, 175, 55, 0.22);
+            --gold: #d4af37;
+            --gold-bright: #facc15;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --danger: #ef4444;
+            --success: #10b981;
+        }
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: radial-gradient(circle at top right, rgba(212, 175, 55, 0.12), transparent 42%),
+                        radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.08), transparent 40%),
+                        var(--bg);
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 440px;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 34px 28px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        }
+        .brand {
+            text-align: center;
+            margin-bottom: 26px;
+        }
+        .brand-badge {
+            width: 58px;
+            height: 58px;
+            margin: 0 auto 12px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, #d4af37, #9a7416);
+            color: #070b14;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 800;
+            box-shadow: 0 10px 25px rgba(212, 175, 55, 0.28);
+        }
+        .brand h1 {
+            margin: 0;
+            font-size: 1.65rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: var(--gold-bright);
+        }
+        .brand p {
+            margin: 6px 0 0;
+            font-size: 0.9rem;
+            color: var(--muted);
+        }
+        .setup-warning {
+            display: none;
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            color: #fde68a;
+            padding: 12px 14px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            line-height: 1.65;
+            margin-bottom: 18px;
+        }
+        .field { margin-bottom: 16px; }
+        .field label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+        .field input {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(2, 6, 23, 0.7);
+            color: var(--text);
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .field input:focus {
+            border-color: var(--gold);
+        }
+        .btn-login {
+            width: 100%;
+            padding: 13px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #d4af37, #b88a1e);
+            color: #070b14;
+            font-size: 1rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.15s, opacity 0.15s;
+            margin-top: 6px;
+        }
+        .btn-login:hover { opacity: 0.94; transform: translateY(-1px); }
+        .btn-login:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+        .error-box {
+            display: none;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #fca5a5;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            margin-bottom: 16px;
+            text-align: center;
+        }
+        .security-note {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 0.78rem;
+            color: var(--muted);
+            border-top: 1px solid rgba(148, 163, 184, 0.12);
+            padding-top: 14px;
+        }
+        .conn-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.78rem;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            margin-top: 10px;
+        }
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--muted);
+        }
+        .dot.ok { background: var(--success); box-shadow: 0 0 8px var(--success); }
+        .dot.err { background: var(--danger); }
+    </style>
+</head>
+<body>
+    <main class="login-card">
+        <div class="brand">
+            <div class="brand-badge">VL</div>
+            <h1>VeraLux</h1>
+            <p>نظام الإدارة المالية والمخزون والذكاء الاصطناعي</p>
+            <div class="conn-pill" id="conn-pill">
+                <span class="dot" id="conn-dot"></span>
+                <span id="conn-text">جاري فحص الاتصال بقاعدة البيانات...</span>
+            </div>
+        </div>
+
+        <div id="setup-warning" class="setup-warning">
+            <strong>تنبيه الإعداد الأولي:</strong><br />
+            يرجى فتح ملف <code>VeraLux/js/env.js</code> ووضع رابط <code>SUPABASE_URL</code> والمفتاح العام <code>SUPABASE_ANON_KEY</code> لمشروعك الجديد، وتشغيل ملف <code>VeraLux/veralux_database.sql</code> داخل Supabase SQL Editor.
+        </div>
+
+        <div id="login-error" class="error-box"></div>
+
+        <form id="login-form" autocomplete="off">
+            <div class="field">
+                <label for="username">اسم المستخدم</label>
+                <input id="username" type="text" placeholder="أدخل اسم المستخدم" required autocomplete="username" />
+            </div>
+            <div class="field">
+                <label for="password">كلمة المرور</label>
+                <input id="password" type="password" placeholder="••••••••" required autocomplete="current-password" />
+            </div>
+            <button type="submit" id="login-btn" class="btn-login">دخول آمن للنظام</button>
+        </form>
+
+        <div class="security-note">
+            هذا النظام خاص ومغلق — لا يتوفر تسجيل حسابات عامة.<br />
+            الحسابات تُنشأ حصراً من قاعدة البيانات أو لوحة الإدارة.
+        </div>
+    </main>
+
+    <script src="js/env.js"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "appId": "com.veralux.erp",
+  "appName": "VeraLux",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#070b14"
+  }
+}

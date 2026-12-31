@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>VeraLux | نظام الإدارة المالية والذكاء الاصطناعي</title>
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#d4af37" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/veralux.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <!-- بوابة التحقق الفوري من السيرفر قبل إظهار أي بيانات -->
+    <div id="auth-gate">
+        <div class="spinner"></div>
+        <div style="color:#facc15;font-weight:700;">جاري التحقق من الجلسة وجلب البيانات الحية من Supabase...</div>
+    </div>
+
+    <div class="app-shell" id="app-shell" style="display:none;">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="brand-logo">VL</div>
+                <div class="brand-title">
+                    <h1 id="brand-company-name">VeraLux</h1>
+                    <span>النظام المالي الذكي</span>
+                </div>
+            </div>
+
+            <nav class="nav-list">
+                <button class="nav-item active" data-view="dashboard"><span class="nav-icon">📊</span> الرئيسية والملخص</button>
+                <button class="nav-item" data-view="ledger"><span class="nav-icon">⚡</span> السجل الشامل</button>
+                <button class="nav-item" data-view="ads"><span class="nav-icon">📣</span> إعلانات فيسبوك والـ USDT</button>
+                <button class="nav-item" data-view="warehouse"><span class="nav-icon">📦</span> المستودع البسيط</button>
+                <button class="nav-item" data-view="excel"><span class="nav-icon">📥</span> الإكسال واستخراج المال</button>
+                <button class="nav-item" data-view="finance"><span class="nav-icon">💰</span> المالية، الديون والصندوق</button>
+                <button class="nav-item" data-view="forecast"><span class="nav-icon">🤖</span> التنبؤات و Gemini AI</button>
+                <button class="nav-item" data-view="settings"><span class="nav-icon">⚙️</span> الإعدادات والحسابات</button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-badge">
+                    <span id="current-user-name">-</span>
+                    <span class="role-chip" id="current-user-role">-</span>
+                </div>
+                <button class="btn btn-danger btn-sm" id="btn-logout">تسجيل الخروج الآمن</button>
+            </div>
+        </aside>
+
+        <div class="main-wrap">
+            <header class="topbar">
+                <div class="topbar-right">
+                    <button class="menu-toggle" id="btn-menu-toggle">☰</button>
+                    <h2 class="page-heading" id="page-title">الرئيسية والملخص المالي</h2>
+                </div>
+                <div class="topbar-pills">
+                    <div class="status-pill" title="اتصال مباشر بدون كاش">
+                        <span class="dot-live"></span>
+                        <span>متصل مباشرة</span>
+                    </div>
+                    <div class="status-pill gold" id="pill-usdt-rate">سعر USDT: -- دج</div>
+                    <div class="status-pill clickable" id="pill-pending-change" style="display:none;border-color:rgba(245,158,11,0.55);color:#fde68a;" title="صرف معلّق لم يُسوَّ بعد">🪙 صرف معلّق: -- دج</div>
+                    <div class="status-pill clickable" id="pill-cashbox" title="انقر لفتح جرد الصندوق">الصندوق: -- دج</div>
+                    <button class="btn btn-warning btn-sm" id="btn-open-audit">🔔 جرد الصندوق اليومي</button>
+                </div>
+            </header>
+
+            <main class="content-area">
+                <!-- لافتة تذكير الصرف المعلّق -->
+                <div id="global-pending-change-banner" style="display:none;margin-bottom:16px;"></div>
+                <!-- لافتة صندوق المراجعة (مايك جيميناي + الأخذ السريع بدون سبب) -->
+                <div id="global-pending-inbox-banner" style="display:none;margin-bottom:16px;"></div>
+                <!-- ==================== 1. الرئيسية ==================== -->
+                <section id="view-dashboard" class="view-section active">
+                    <div id="dash-alerts"></div>
+
+                    <div class="grid-4">
+                        <div class="kpi-card hero">
+                            <div class="kpi-label">الفائدة الصافية هذا الشهر</div>
+                            <div class="kpi-value" id="dash-month-profit">-- دج</div>
+                            <div class="kpi-sub" id="dash-month-profit-sub">بعد خصم التغليف، التأكيد، السلعة، الإعلانات والمصاريف</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">صرف فيسبوك اليوم (USDT / دج)</div>
+                            <div class="kpi-value text-info" id="dash-today-fb">-- $</div>
+                            <div class="kpi-sub" id="dash-today-fb-dzd">المعادل: -- دج</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">الموجود في الصندوق الآن</div>
+                            <div class="kpi-value text-gold" id="dash-cashbox">-- دج</div>
+                            <div class="kpi-sub" id="dash-last-payout">آخر استخراج مال: --</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">سلعة بالخارج (لم يدخل مالها)</div>
+                            <div class="kpi-value text-warning" id="dash-stock-out">-- قطعة</div>
+                            <div class="kpi-sub" id="dash-stock-out-val">القيمة التقديرية: -- دج</div>
+                        </div>
+                    </div>
+
+                    <div class="grid-4">
+                        <div class="kpi-card">
+                            <div class="kpi-label">إجمالي مداخيل التوصيل (هذا الشهر)</div>
+                            <div class="kpi-value text-success" id="dash-month-recouvert">-- دج</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">مصاريف فيسبوك هذا الشهر</div>
+                            <div class="kpi-value text-danger" id="dash-month-fb">-- $</div>
+                            <div class="kpi-sub" id="dash-month-fb-dzd">-- دج</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">الديون التي عليّ (واجبة السداد)</div>
+                            <div class="kpi-value text-danger" id="dash-owed-by-me">-- دج</div>
+                            <div class="kpi-sub" id="dash-owed-by-me-usdt"></div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">الديون التي لي (عند الناس)</div>
+                            <div class="kpi-value text-success" id="dash-owed-to-me">-- دج</div>
+                            <div class="kpi-sub" id="dash-owed-to-me-usdt"></div>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">تفصيل معادلة الفائدة الشهرية</h3>
+                            </div>
+                            <div class="table-wrap">
+                                <table>
+                                    <tbody id="dash-formula-breakdown"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">أداء المنتجات حسب الربحية (آخر 30 يوم)</h3>
+                                <button class="btn btn-sm" onclick="VeraApp.switchView('forecast')">تحليل أعمق 🤖</button>
+                            </div>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>UGS</th>
+                                            <th>المنتج</th>
+                                            <th>صرف الإعلان</th>
+                                            <th>ربح التوصيل</th>
+                                            <th>الصافي الحقيقي</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dash-products-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">حركة الصرف الإعلاني ومداخيل الدفعات (آخر 14 يوم بالدينار)</h3>
+                            </div>
+                            <canvas id="dash-ads-chart" height="120"></canvas>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">توزيع المصاريف هذا الشهر (أين يذهب المال؟)</h3>
+                            </div>
+                            <div style="max-width:300px;margin:0 auto;">
+                                <canvas id="dash-expenses-donut" height="120"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== ⚡ السجل الشامل ==================== -->
+                <section id="view-ledger" class="view-section">
+                    <div class="card gold-border" style="margin-bottom:18px;">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">⚡ السجل الشامل لجميع حركات الشركة</h3>
+                                <div class="text-muted" style="font-size:0.82rem;margin-top:2px;">
+                                    سجّل أي عملية من مكان واحد: بيع مباشر، ساعي بريد، شراء سلعة، شراء USDT، دين/سداد، عمال تأكيد، أو مصروف.
+                                </div>
+                            </div>
+                            <button class="btn btn-gold" id="btn-ledger-new">⚡ + عملية جديدة</button>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                            <button class="tab-btn active" data-lcat="all">الكل</button>
+                            <button class="tab-btn" data-lcat="direct_sale">🛍️ بيع مباشر/ساعي</button>
+                            <button class="tab-btn" data-lcat="excel_payout">📥 إكسال توصيل</button>
+                            <button class="tab-btn" data-lcat="stock_buy">📦 شراء سلعة</button>
+                            <button class="tab-btn" data-lcat="usdt_buy">💵 شراء USDT</button>
+                            <button class="tab-btn" data-lcat="debt">🤝 الديون</button>
+                            <button class="tab-btn" data-lcat="confirmation_pay">🎧 عمال التأكيد</button>
+                            <button class="tab-btn" data-lcat="expense">🧾 مصاريف</button>
+                            <button class="tab-btn" data-lcat="audit">🔔 جرد</button>
+                        </div>
+                        <input type="text" id="ledger-search" placeholder="ابحث في السجل الشامل (اسم، منتج، ملاحظة، شخص)..." />
+                    </div>
+
+                    <div class="card">
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>التاريخ</th>
+                                        <th>التصنيف</th>
+                                        <th>المبلغ</th>
+                                        <th>البيان / التفاصيل</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ledger-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== 2. إعلانات فيسبوك ==================== -->
+                <section id="view-ads" class="view-section">
+                    <div class="card" style="margin-bottom:18px;">
+                        <div class="card-header">
+                            <h3 class="card-title">مزامنة وفلاتر إعلانات فيسبوك</h3>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                                <select id="ads-sync-preset" style="width:auto;">
+                                    <option value="this_month">هذا الشهر (This Month)</option>
+                                    <option value="last_30d">آخر 30 يوم</option>
+                                    <option value="last_90d">آخر 90 يوم</option>
+                                    <option value="last_7d">آخر 7 أيام</option>
+                                    <option value="today">اليوم فقط</option>
+                                    <option value="yesterday">الأمس فقط</option>
+                                    <option value="maximum">كل الوقت (Maximum)</option>
+                                </select>
+                                <button class="btn btn-gold" id="btn-sync-fb">🔄 جلب البيانات من Facebook API</button>
+                                <button class="btn btn-success" id="btn-sync-fb-billing">💳 مزامنة دفعات فيسبوك → قضي شوب ($)</button>
+                                <button class="btn" id="btn-relink-ugs">🔗 إعادة ربط UGS بالمنتجات</button>
+                            </div>
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>الحساب الإعلاني</label>
+                                <select id="ads-filter-account"><option value="">كل الحسابات</option></select>
+                            </div>
+                            <div class="form-group">
+                                <label>المنتج (UGS)</label>
+                                <select id="ads-filter-product"><option value="">كل المنتجات / الكل</option></select>
+                            </div>
+                            <div class="form-group">
+                                <label>الفترة المعروضة</label>
+                                <select id="ads-filter-period">
+                                    <option value="this_month">هذا الشهر</option>
+                                    <option value="today">اليوم</option>
+                                    <option value="yesterday">الأمس</option>
+                                    <option value="last_7d">آخر 7 أيام</option>
+                                    <option value="last_30d">آخر 30 يوم</option>
+                                    <option value="all">كل السجلات المحفوظة</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>بحث بالاسم أو UGS</label>
+                                <input type="text" id="ads-filter-search" placeholder="ابحث عن حملة أو إعلان أو UGS..." />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid-4">
+                        <div class="kpi-card">
+                            <div class="kpi-label">مصاريف اليوم</div>
+                            <div class="kpi-value text-info" id="ads-kpi-today">-- $</div>
+                            <div class="kpi-sub" id="ads-kpi-today-dzd">-- دج</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">مصاريف الأمس</div>
+                            <div class="kpi-value" id="ads-kpi-yesterday">-- $</div>
+                            <div class="kpi-sub" id="ads-kpi-yesterday-dzd">-- دج</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">مصاريف هذا الشهر</div>
+                            <div class="kpi-value text-warning" id="ads-kpi-month">-- $</div>
+                            <div class="kpi-sub" id="ads-kpi-month-dzd">-- دج</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">إجمالي الفلتر المختار</div>
+                            <div class="kpi-value text-gold" id="ads-kpi-filtered">-- $</div>
+                            <div class="kpi-sub" id="ads-kpi-filtered-dzd">-- دج</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">تفاصيل الإعلانات والحملات (مربوطة تلقائياً بكلمة UGS)</h3>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>اسم الإعلان / الحملة</th>
+                                        <th>الحساب</th>
+                                        <th>المنتج (UGS)</th>
+                                        <th>الصرف (USDT)</th>
+                                        <th>المعادل (دج)</th>
+                                        <th>الظهور</th>
+                                        <th>النقرات</th>
+                                        <th>CTR%</th>
+                                        <th>CPC</th>
+                                        <th>النتائج</th>
+                                        <th>تكلفة النتيجة</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ads-table-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== 3. المستودع البسيط ==================== -->
+                <section id="view-warehouse" class="view-section">
+                    <div class="card" style="margin-bottom:18px;">
+                        <div class="card-header">
+                            <h3 class="card-title">إدارة المنتجات والمستودع البسيط</h3>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <button class="btn btn-gold" id="btn-new-product">+ منتج جديد</button>
+                                <button class="btn btn-success" onclick="VeraWarehouse.openMovementModal('in')">➕ إدخال سلعة للمستودع</button>
+                                <button class="btn btn-warning" onclick="VeraWarehouse.openMovementModal('out_delivery')">🚚 إخراج كمية اليوم للتوصيل</button>
+                                <button class="btn" onclick="VeraWarehouse.openMovementModal('return_in')">↩️ تسجيل مرتجع (Retour)</button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>كود UGS</th>
+                                        <th>اسم المنتج</th>
+                                        <th>ثمن الشراء</th>
+                                        <th>سعر البيع (تقريبي)</th>
+                                        <th>مع التوصيل</th>
+                                        <th>تأكيد الطلبية</th>
+                                        <th>في المستودع</th>
+                                        <th>في الخارج (التوصيل)</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="wh-products-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">آخر حركات الإدخال والإخراج اليومية</h3>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>التاريخ</th>
+                                        <th>المنتج (UGS)</th>
+                                        <th>نوع الحركة</th>
+                                        <th>الكمية</th>
+                                        <th>ملاحظات</th>
+                                        <th>حذف</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="wh-movements-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== 4. الإكسال واستخراج المال ==================== -->
+                <section id="view-excel" class="view-section">
+                    <div class="card gold-border" style="margin-bottom:18px;">
+                        <div class="card-header">
+                            <h3 class="card-title">استيراد ملف Excel / CSV من شركة التوصيل (ECOTRACK وغيرها)</h3>
+                        </div>
+                        <div class="dropzone" id="excel-dropzone">
+                            <input type="file" id="excel-file-input" accept=".csv,.xlsx,.xls" style="display:none;" />
+                            <div style="font-size:2rem;margin-bottom:8px;">📄</div>
+                            <div style="font-weight:700;font-size:1rem;margin-bottom:4px;">اسحب ملف الإكسال أو CSV هنا، أو انقر للاختيار</div>
+                            <div class="text-muted" style="font-size:0.84rem;">يدعم تصدير EcoTrack مباشرة، يتعرف تلقائياً على المنتجات والأرقام ويكشف الطلبيات المكررة</div>
+                        </div>
+
+                        <div id="excel-workbench" style="display:none;margin-top:20px;">
+                            <div class="form-grid" style="margin-bottom:14px;">
+                                <div class="form-group">
+                                    <label>تاريخ استخراج المال الفعلي (يدخل يدوياً) *</label>
+                                    <input type="date" id="ex-payout-date" required />
+                                </div>
+                                <div class="form-group">
+                                    <label>شركة التوصيل</label>
+                                    <input type="text" id="ex-company" value="ECOTRACK" />
+                                </div>
+                                <div class="form-group">
+                                    <label>تغليف موحد للطلبية (دج) — قابل للتعديل</label>
+                                    <div style="display:flex;gap:6px;">
+                                        <input type="number" id="ex-default-pack" step="1" />
+                                        <button class="btn btn-sm" id="btn-apply-pack">تطبيق</button>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label>تأكيد موحد للطلبية (دج) — قابل للتعديل</label>
+                                    <div style="display:flex;gap:6px;">
+                                        <input type="number" id="ex-default-conf" step="1" />
+                                        <button class="btn btn-sm" id="btn-apply-conf">تطبيق</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-grid" style="margin-bottom:14px;">
+                                <div class="form-group">
+                                    <label>ملاحظات الدفعة</label>
+                                    <input type="text" id="ex-notes" placeholder="مثال: استخراج أموال الأسبوع الأول" />
+                                </div>
+                                <div class="form-group" style="justify-content:flex-end;">
+                                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                                        <input type="checkbox" id="ex-add-cashbox" checked style="width:auto;" />
+                                        <span>إضافة صافي مبلغ شركة التوصيل (Net recouvert) إلى الصندوق تلقائياً</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="grid-4" style="margin-bottom:14px;">
+                                <div class="kpi-card">
+                                    <div class="kpi-label">عدد الطلبيات الصالحة</div>
+                                    <div class="kpi-value" id="ex-sum-orders">0</div>
+                                </div>
+                                <div class="kpi-card">
+                                    <div class="kpi-label">صافي التوصيل (Net Recouvert)</div>
+                                    <div class="kpi-value text-info" id="ex-sum-net">0 دج</div>
+                                </div>
+                                <div class="kpi-card">
+                                    <div class="kpi-label">تكلفة السلعة + التغليف + التأكيد</div>
+                                    <div class="kpi-value text-warning" id="ex-sum-costs">0 دج</div>
+                                </div>
+                                <div class="kpi-card hero">
+                                    <div class="kpi-label">الفائدة الصافية للاستخراج</div>
+                                    <div class="kpi-value text-success" id="ex-sum-profit">0 دج</div>
+                                </div>
+                            </div>
+
+                            <div class="table-wrap" style="max-height:430px;overflow-y:auto;">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>حذف</th>
+                                            <th>Tracking</th>
+                                            <th>العميل / الولاية</th>
+                                            <th>النص من الملف</th>
+                                            <th>المنتج المطابق</th>
+                                            <th>الكمية</th>
+                                            <th>الإجمالي</th>
+                                            <th>التوصيل والخدمة</th>
+                                            <th>الصافي المسترجع</th>
+                                            <th>ثمن الشراء (للقطعة)</th>
+                                            <th>التغليف</th>
+                                            <th>التأكيد</th>
+                                            <th>فائدة الطلبية</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ex-preview-tbody"></tbody>
+                                </table>
+                            </div>
+
+                            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+                                <button class="btn" id="btn-cancel-excel">إلغاء الملف</button>
+                                <button class="btn btn-gold" id="btn-save-excel">💾 حفظ في قاعدة البيانات واحتساب الفائدة</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">سجل دفعات استخراج المال المحفوظة</h3>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>تاريخ الاستخراج</th>
+                                        <th>الشركة / الملف</th>
+                                        <th>عدد الطلبات</th>
+                                        <th>الإجمالي</th>
+                                        <th>Net Recouvert</th>
+                                        <th>التغليف</th>
+                                        <th>التأكيد</th>
+                                        <th>صرف الإعلان</th>
+                                        <th>الفائدة الصافية</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ex-batches-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== 5. المالية، الديون والصندوق ==================== -->
+                <section id="view-finance" class="view-section">
+                    <div class="grid-3">
+                        <div class="kpi-card hero">
+                            <div class="kpi-label">الرصيد الحالي في الصندوق</div>
+                            <div class="kpi-value text-gold" id="fin-cashbox-balance">-- دج</div>
+                            <div class="kpi-sub">محسوب ومؤمّن بالكامل عبر قاعدة البيانات</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">ديون عليّ (أصحاب المال المتبقي)</div>
+                            <div class="kpi-value text-danger" id="fin-owed-by-me">-- دج</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">ديون لي (أموال عند الناس لم تسدد)</div>
+                            <div class="kpi-value text-success" id="fin-owed-to-me">-- دج</div>
+                        </div>
+                    </div>
+
+                    <div class="tab-bar">
+                        <button class="tab-btn active" data-fintab="debts">الدين</button>
+                        <button class="tab-btn" data-fintab="cashbox-tx">حركات الصندوق والمصاريف اليومية</button>
+                        <button class="tab-btn" data-fintab="cashbox-audits">سجل جرد الصندوق (صباح/مساء)</button>
+                    </div>
+
+                    <!-- Tab: الدين (موحد: الديون التي عليّ أولاً ثم التي لي) -->
+                    <div id="fintab-debts" class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title" id="debts-panel-title">الدين (الديون التي عليّ أولاً، ثم الديون التي لي)</h3>
+                                <div class="text-muted" style="font-size:0.78rem;margin-top:2px;">اضغط على أي شخص لفتح كشف حسابه الكامل (إضافة دين، زيادة رصيد، دفعة، أو حذف حركة خاطئة)</div>
+                            </div>
+                            <button class="btn btn-gold" id="btn-add-debt">+ تسجيل شخص / دين جديد</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>الأولوية</th>
+                                        <th>الاسم / الحساب</th>
+                                        <th>الهاتف</th>
+                                        <th>مجموع المستحقات</th>
+                                        <th>مجموع الدفعات</th>
+                                        <th>الصافي المتبقي</th>
+                                        <th>الاستحقاق</th>
+                                        <th>الحالة</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fin-debts-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top:18px;">
+                        <div class="card-header">
+                            <h3 class="card-title">مقارنة الصندوق مقابل الديون (بالدينار الجزائري)</h3>
+                        </div>
+                        <canvas id="fin-overview-chart" height="80"></canvas>
+                    </div>
+
+                    <!-- Tab: حركات الصندوق -->
+                    <div id="fintab-cashbox-tx" class="card" style="display:none;">
+                        <div class="card-header">
+                            <h3 class="card-title">حركات الصندوق والمصاريف اليومية</h3>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <button class="btn btn-gold" onclick="VeraApp.openNewPendingChangeModal()">🛒 سحب لشراء سلعة (مع حفظ الباقي)</button>
+                                <button class="btn btn-danger" onclick="VeraFinance.openCashboxTxModal('expense_daily')">➖ تسجيل مصروف يومي</button>
+                                <button class="btn btn-success" onclick="VeraFinance.openCashboxTxModal('capital_in')">➕ إيداع رأس مال بالصندوق</button>
+                                <button class="btn btn-warning" onclick="VeraFinance.openCashboxTxModal('capital_out')">💸 سحب من الصندوق</button>
+                            </div>
+                        </div>
+                        <div id="fin-pending-change-box" style="display:none;margin-bottom:18px;">
+                            <h4 style="margin:0 0 10px;color:#fde68a;font-size:0.95rem;">🪙 الصرف المعلّق بانتظار التسوية</h4>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>التاريخ</th>
+                                            <th>البيان</th>
+                                            <th>المسحوب</th>
+                                            <th>التكلفة الفعلية</th>
+                                            <th>الباقي المعلّق</th>
+                                            <th>تسوية سريعة</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fin-pending-change-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>التاريخ</th>
+                                        <th>النوع</th>
+                                        <th>المبلغ</th>
+                                        <th>السبب / التفاصيل</th>
+                                        <th>حذف</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fin-cashbox-tx-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Tab: سجل جرد الصندوق -->
+                    <div id="fintab-cashbox-audits" class="card" style="display:none;">
+                        <div class="card-header">
+                            <h3 class="card-title">سجل مطابقة وجرد الصندوق (صباحاً ومساءً)</h3>
+                            <button class="btn btn-warning" onclick="VeraApp.openAuditModal(true)">إجراء جرد الآن</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>التاريخ</th>
+                                        <th>الفترة</th>
+                                        <th>رصيد النظام</th>
+                                        <th>المعدود فعلياً</th>
+                                        <th>الفرق</th>
+                                        <th>سبب النقص / الملاحظة</th>
+                                        <th>تسوية تلقائية</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fin-audits-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== 6. التنبؤات و Gemini AI ==================== -->
+                <section id="view-forecast" class="view-section">
+                    <div class="grid-3" id="forecast-cards"></div>
+
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">أين يضيع المال؟ وتقييم الإعلانات/المنتجات</h3>
+                            </div>
+                            <div id="forecast-leak-summary" style="margin-bottom:14px;"></div>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>UGS / الإعلان</th>
+                                            <th>الصرف (دج)</th>
+                                            <th>النتائج</th>
+                                            <th>الحكم الذكي</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="forecast-ads-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="card gold-border">
+                            <div class="card-header">
+                                <h3 class="card-title">المستشار الذكي Gemini AI (محمي من السيرفر)</h3>
+                                <button class="btn btn-gold" id="btn-run-gemini">✨ تحليل شامل الآن</button>
+                            </div>
+                            <div class="form-group">
+                                <label>اسأل Gemini سؤالاً محدداً (اختياري)</label>
+                                <div style="display:flex;gap:8px;">
+                                    <input type="text" id="gemini-question" placeholder="مثال: هل أستطيع سداد دين المورد هذا الأسبوع أم أشتري سلعة؟" />
+                                    <button class="btn btn-success" id="btn-ask-gemini">اسأل</button>
+                                </div>
+                            </div>
+                            <div id="gemini-output" class="ai-markdown">اضغط على "تحليل شامل الآن" ليقوم السيرفر بتجميع كل بيانات الصندوق، الديون، الإعلانات والمستودع وإرسالها بأمان إلى Gemini AI.</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">أرشيف استشارات الذكاء الاصطناعي</h3>
+                        </div>
+                        <div id="gemini-history-list"></div>
+                    </div>
+                </section>
+
+                <!-- ==================== 7. الإعدادات والحسابات ==================== -->
+                <section id="view-settings" class="view-section">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">أسعار الصرف والإعدادات المالية الديناميكية</h3>
+                            </div>
+                            <div class="form-group">
+                                <label>تحديث سعر صرف USDT الحالي (بالدينار الجزائري)</label>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <input type="number" id="set-usdt-rate" step="0.5" style="flex:1;min-width:120px;" />
+                                    <input type="number" id="set-usdt-bought" placeholder="كمية USDT المشتراة (اختياري)" style="flex:1;min-width:140px;" />
+                                    <button class="btn btn-gold" id="btn-save-usdt">تحديث وتسجيل السعر</button>
+                                </div>
+                            </div>
+                            <hr style="border-color:var(--border);margin:14px 0;" />
+                            <form id="settings-general-form">
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label>اسم الشركة</label>
+                                        <input type="text" id="set-company-name" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label>سعر التغليف الافتراضي (دج)</label>
+                                        <input type="number" id="set-pack-fee" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label>سعر تأكيد الطلبية الافتراضي (دج)</label>
+                                        <input type="number" id="set-conf-fee" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label>تنبيه تأخر التوصيل بعد (أيام)</label>
+                                        <input type="number" id="set-delay-days" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label>ساعة تذكير الصندوق صباحاً (0-23)</label>
+                                        <input type="number" id="set-morning-hr" min="0" max="23" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label>ساعة تذكير الصندوق ليلاً (0-23)</label>
+                                        <input type="number" id="set-evening-hr" min="0" max="23" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label>موديل Gemini AI</label>
+                                        <input type="text" id="set-gemini-model" placeholder="gemini-2.5-flash" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label>إصدار Facebook API</label>
+                                        <input type="text" id="set-fb-version" placeholder="v21.0" />
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-success">💾 حفظ الإعدادات العامة</button>
+                            </form>
+                        </div>
+
+                        <div class="card gold-border">
+                            <div class="card-header">
+                                <h3 class="card-title">المفاتيح السرية (تُحفظ في قاعدة البيانات فقط)</h3>
+                            </div>
+                            <div class="form-group">
+                                <label>Facebook Marketing API Token (الشهري) — <span id="fb-secret-status" class="text-muted">...</span></label>
+                                <div style="display:flex;gap:8px;">
+                                    <input type="password" id="set-fb-token" placeholder="ألصق التوكن الجديد هنا لتحديثه في السيرفر" />
+                                    <button class="btn btn-gold" id="btn-save-fb-token">حفظ التوكن</button>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Gemini API Key — <span id="gem-secret-status" class="text-muted">...</span></label>
+                                <div style="display:flex;gap:8px;">
+                                    <input type="password" id="set-gem-key" placeholder="ألصق مفتاح Gemini API الجديد هنا" />
+                                    <button class="btn btn-gold" id="btn-save-gem-key">حفظ المفتاح</button>
+                                </div>
+                            </div>
+
+                            <hr style="border-color:var(--border);margin:16px 0;" />
+                            <div class="card-header">
+                                <h4 class="card-title">حسابات فيسبوك الإعلانية (ديناميكية)</h4>
+                            </div>
+                            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                                <input type="text" id="new-ad-acc-name" placeholder="اسم الحساب (مثال: حساب 1)" style="flex:1;" />
+                                <input type="text" id="new-ad-acc-id" placeholder="معرف الحساب (act_123456...)" style="flex:1;" />
+                                <button class="btn btn-success" id="btn-add-ad-acc">+ إضافة</button>
+                            </div>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead><tr><th>الاسم</th><th>ID</th><th>الحالة</th><th>إجراء</th></tr></thead>
+                                    <tbody id="set-ad-accounts-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">إدارة المستخدمين (تعدد الحسابات المستقبلي)</h3>
+                                <button class="btn btn-gold btn-sm" id="btn-add-user">+ مستخدم جديد</button>
+                            </div>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead><tr><th>المستخدم</th><th>الاسم</th><th>الرتبة</th><th>الحالة</th><th>إجراء</th></tr></thead>
+                                    <tbody id="set-users-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title">تغيير كلمة المرور وسجل USDT</h3>
+                            </div>
+                            <form id="change-password-form" style="margin-bottom:16px;">
+                                <div class="form-grid">
+                                    <input type="password" id="old-pass" placeholder="كلمة المرور الحالية" required />
+                                    <input type="password" id="new-pass" placeholder="كلمة المرور الجديدة" required />
+                                    <button type="submit" class="btn btn-warning">تحديث كلمة المرور</button>
+                                </div>
+                            </form>
+                            <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                                <table>
+                                    <thead><tr><th>التاريخ</th><th>سعر USDT</th><th>الكمية</th></tr></thead>
+                                    <tbody id="set-usdt-history-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- ==================== نافذة الجرد الإلزامي اليومي للصندوق ==================== -->
+    <div class="modal-backdrop" id="cashbox-audit-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="card-title" id="audit-modal-title">🔔 تذكير جرد الصندوق اليومي</h3>
+                <button class="modal-close" onclick="VeraApp.closeModal('cashbox-audit-modal')">&times;</button>
+            </div>
+            <p class="text-soft" style="margin-top:0;font-size:0.9rem;">
+                تذكير يومي (صباحاً وليلاً): احسب المال الفعلي في الصندوق الآن وقارنه بالرصيد المسجل في النظام حتى لا تُنسى أي مصاريف يومية.
+            </p>
+            <div class="kpi-card" style="margin-bottom:14px;">
+                <div class="kpi-label">رصيد الصندوق المسجل في النظام</div>
+                <div class="kpi-value text-gold" id="audit-sys-balance">0 دج</div>
+            </div>
+            <div id="audit-pending-change-note" class="alert-banner warning" style="display:none;margin-bottom:14px;"></div>
+            <form id="cashbox-audit-form">
+                <input type="hidden" id="audit-period-input" value="morning" />
+                <div style="padding:12px;border-radius:12px;background:rgba(2,6,23,0.55);border:1px solid var(--border);margin-bottom:12px;">
+                    <div style="font-size:0.86rem;font-weight:700;color:var(--gold-bright);margin-bottom:8px;">🧮 حاسبة أقسام الصندوق (اختيارية — تحسب المجموع تلقائياً)</div>
+                    <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+                        <div class="form-group" style="margin-bottom:4px;">
+                            <label style="font-size:0.78rem;">1- الفائدة (دج)</label>
+                            <input type="number" class="audit-env-inp" id="env-profit" step="1" placeholder="0" />
+                        </div>
+                        <div class="form-group" style="margin-bottom:4px;">
+                            <label style="font-size:0.78rem;">2- ثمن شراء السلع (دج)</label>
+                            <input type="number" class="audit-env-inp" id="env-stock" step="1" placeholder="0" />
+                        </div>
+                        <div class="form-group" style="margin-bottom:4px;">
+                            <label style="font-size:0.78rem;">3- ثمن شراء دولار (دج)</label>
+                            <input type="number" class="audit-env-inp" id="env-usdt" step="1" placeholder="0" />
+                        </div>
+                        <div class="form-group" style="margin-bottom:4px;">
+                            <label style="font-size:0.78rem;">4- ثمن العمال (دج)</label>
+                            <input type="number" class="audit-env-inp" id="env-workers" step="1" placeholder="0" />
+                        </div>
+                        <div class="form-group" style="margin-bottom:4px;">
+                            <label style="font-size:0.78rem;">5- الفائض (دج)</label>
+                            <input type="number" class="audit-env-inp" id="env-surplus" step="1" placeholder="0" />
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>كم وجدت في الصندوق فعلياً الآن (دج)؟ *</label>
+                    <input type="number" id="audit-actual-input" step="1" required />
+                </div>
+                <div id="audit-diff-box" class="alert-banner warning" style="display:none;"></div>
+                <div class="form-group" id="audit-reason-group">
+                    <label>سبب النقص أو الملاحظة (إلزامي في حال وجود نقص)</label>
+                    <textarea id="audit-reason-input" rows="2" placeholder="مثال: مصاريف أكل، بنزين، شحن هاتف، مصروف شخصي..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                        <input type="checkbox" id="audit-auto-adjust" checked style="width:auto;" />
+                        <span>اعتماد المبلغ الفعلي وتسجيل الفرق في حركات الصندوق تلقائياً</span>
+                    </label>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+                    <button type="button" class="btn" onclick="VeraApp.closeModal('cashbox-audit-modal')">تذكيري لاحقاً</button>
+                    <button type="submit" class="btn btn-gold">✅ تأكيد وحفظ الجرد</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- نافذة عامة مرنة للعمليات (منتج، حركة مستودع، دين، دفعة دين، حركة صندوق، مستخدم) -->
+    <div class="modal-backdrop" id="generic-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="card-title" id="generic-modal-title">-</h3>
+                <button class="modal-close" onclick="VeraApp.closeModal('generic-modal')">&times;</button>
+            </div>
+            <div id="generic-modal-body"></div>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <!-- الدائرتان العائمتان أسفل الشاشة: مايك جيميناي (✦) + الأخذ السريع (−) -->
+    <div class="vlx-fab-dock" id="vlx-fab-dock" style="display:none;">
+        <button class="vlx-fab vlx-fab-gemini" id="fab-gemini-voice" title="تحدث مع جيميناي لتسجيل عملية بالصوت">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C12.3 7.5 16.5 11.7 22 12C16.5 12.3 12.3 16.5 12 22C11.7 16.5 7.5 12.3 2 12C7.5 11.7 11.7 7.5 12 2Z"/>
+            </svg>
+        </button>
+        <button class="vlx-fab vlx-fab-minus" id="fab-quick-minus" title="سحب / إيداع سريع من الصندوق (10 ثوانٍ)">−</button>
+    </div>
+
+    <script src="js/env.js"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/ads.js"></script>
+    <script src="js/warehouse.js"></script>
+    <script src="js/excel.js"></script>
+    <script src="js/finance.js"></script>
+    <script src="js/forecast.js"></script>
+    <script src="js/settings.js"></script>
+    <script src="js/ledger.js"></script>
+    <script src="js/quick-voice.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
