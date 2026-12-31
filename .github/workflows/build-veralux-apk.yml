@@ -39,7 +39,7 @@ jobs:
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap add android
 
-      - name: 🎨 Apply VeraLux App Icon
+      - name: 🎨 Apply VeraLux App Icon & Microphone Permissions
         run: |
           cd build_veralux
           if [ -f "www/icons/icon-512.png" ]; then
@@ -48,6 +48,35 @@ jobs:
             cp www/icons/icon-192.png android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png || true
             cp www/icons/icon-192.png android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png || true
           fi
+          # إضافة صلاحية الميكروفون إلى AndroidManifest.xml
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "android.permission.RECORD_AUDIO" "$MANIFEST"; then
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>|' "$MANIFEST"
+          fi
+          # طلب إذن الميكروفون تلقائياً عند تشغيل التطبيق في MainActivity.java
+          MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
+          cat > "$MAIN_ACT" << 'EOF'
+          package com.veralux.erp;
+
+          import android.Manifest;
+          import android.content.pm.PackageManager;
+          import android.os.Bundle;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                          != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(this,
+                              new String[]{Manifest.permission.RECORD_AUDIO}, 1001);
+                  }
+              }
+          }
+          EOF
 
       - name: 🔨 Build VeraLux.apk
         run: |
