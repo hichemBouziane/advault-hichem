@@ -25,6 +25,10 @@
 
     function getSessionToken() {
         try {
+            const ls = localStorage.getItem(SESSION_KEY);
+            if (ls) return ls;
+        } catch { /* ignore */ }
+        try {
             const ss = sessionStorage.getItem(SESSION_KEY);
             if (ss) return ss;
         } catch { /* ignore */ }
@@ -43,9 +47,11 @@
 
     function setSessionToken(token) {
         if (token) {
+            try { localStorage.setItem(SESSION_KEY, token); } catch { /* ignore */ }
             try { sessionStorage.setItem(SESSION_KEY, token); } catch { /* ignore */ }
             try { window.name = "VLX_TOK:" + token; } catch { /* ignore */ }
         } else {
+            try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
             try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
             try {
                 if (window.name && window.name.startsWith("VLX_TOK:")) window.name = "";
